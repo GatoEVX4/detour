@@ -1,0 +1,40 @@
+{
+  "name": "detour",
+  "version": "1.0.0",
+  "description": "Detour, your friendly Tor patch for Session: routes Session Desktop through Tor and fails closed",
+  "homepage": "https://github.com/GatoEVX4/detour#readme",
+  "bugs": "https://github.com/GatoEVX4/detour/issues",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/GatoEVX4/detour.git"
+  },
+  "license": "GPL-3.0-or-later",
+  "keywords": [
+    "session",
+    "tor",
+    "privacy",
+    "socks5",
+    "electron"
+  ],
+  "updateUrl": "https://raw.githubusercontent.com/GatoEVX4/detour/main/update.json",
+  "supportedVersionsUrl": "https://raw.githubusercontent.com/GatoEVX4/detour/main/supported-versions.json",
+  "bin": {
+    "detour": "bin/detour.js"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "supported-versions.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@electron/asar": "^4.3.4"
+  }
+}
