@@ -26,6 +26,7 @@ const NETWORK_DEPS = ['undici', 'http2-wrapper', 'ws', 'websocket', 'socket.io-c
 const MAIN_PROCESS_DIRS = /^ts\/(?:mains|node|updater)\//;
 const GLOBAL_FETCH = /(?:^|[^.\w$])fetch\s*\(/m;
 
+const isMacBundle = install => process.platform === 'darwin' && /\.app$/i.test(install.dir);
 const isPatched = archive => archive.has(STAMP) || archive.has('tor-hook.js');
 
 function check(asarPath, fuseBinary) {
@@ -376,7 +377,7 @@ function patch(install, { force = false, log = console.log, list = null } = {}) 
     }
   }
 
-  if (process.platform === 'darwin') {
+  if (isMacBundle(install)) {
     log('re-signing the app bundle ad hoc (modifying it broke the original signature)');
     execFileSync('codesign', ['--force', '--deep', '--sign', '-', install.dir], { stdio: 'inherit' });
   }
@@ -389,7 +390,7 @@ function restore(install, { log = console.log } = {}) {
   if (isPatched(new Archive(install.backup))) throw new Error('backup is itself patched; reinstall Session instead');
   fs.copyFileSync(install.backup, install.asar);
   fs.rmSync(install.backup);
-  if (process.platform === 'darwin') {
+  if (isMacBundle(install)) {
     execFileSync('codesign', ['--force', '--deep', '--sign', '-', install.dir], { stdio: 'inherit' });
   }
   log('original app.asar restored');

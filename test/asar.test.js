@@ -49,7 +49,7 @@ test('writePatched replaces/adds files and keeps everything else', async () => {
     assert.strictEqual((await asar()).extractFile(out, 'package.json').toString(), '{"version":"9.9.9"}');
     assert.strictEqual(after.entry('preload.js').integrity.algorithm, 'SHA256');
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 
@@ -60,6 +60,6 @@ test('writePatched refuses to touch unpacked files', async () => {
     assert.throws(() => writePatched(file, path.join(dir, 'x.asar'), { 'native/thing.node': 'x' }), /unpacked/);
     assert.ok(!fs.existsSync(path.join(dir, 'x.asar')));
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });

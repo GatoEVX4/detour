@@ -31,7 +31,7 @@ async function fakeInstall(extra = {}, mutate = {}) {
   return { dir, resources, asar: file, backup: file + '.orig', exe: path.join(dir, 'none'), fuseBinary: null };
 }
 
-const cleanup = inst => fs.rmSync(inst.dir, { recursive: true, force: true });
+const cleanup = inst => fs.rmSync(inst.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 
 test('check accepts the known layout', async () => {
   const inst = await fakeInstall();

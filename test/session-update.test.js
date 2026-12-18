@@ -89,17 +89,20 @@ test('downloadInstaller checks the SHA-512 from latest.yml', async () => {
     await assert.rejects(downloadInstaller({ url: 'https://x/b.exe', name: 'b.exe', sha512: 'wrong' }, dir, null, fetch), /checksum mismatch/);
     assert.ok(!fs.existsSync(path.join(dir, 'b.exe')));
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
+
+const resourcesOf = dir => (process.platform === 'darwin' ? path.join(dir, 'Contents', 'Resources') : path.join(dir, 'resources'));
+const asarOf = dir => path.join(resourcesOf(dir), 'app.asar');
 
 async function fakeSession(ver) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'detour-sess-'));
   const src = path.join(dir, 'src');
   fs.mkdirSync(src);
   fs.writeFileSync(path.join(src, 'package.json'), JSON.stringify({ version: ver }));
-  fs.mkdirSync(path.join(dir, 'resources'));
-  await (await asar()).createPackageWithOptions(src, path.join(dir, 'resources', 'app.asar'), {});
+  fs.mkdirSync(resourcesOf(dir), { recursive: true });
+  await (await asar()).createPackageWithOptions(src, asarOf(dir), {});
   return dir;
 }
 
@@ -116,7 +119,7 @@ test('update-session (Windows): verified installer is run, then Session is relau
       running: () => false,
       windows: f => installWindows(f, {
         verifySignature: () => { calls.push('verify'); return 'Valid'; },
-        run: () => { calls.push('install'); fs.copyFileSync(path.join(next, 'resources', 'app.asar'), path.join(dir, 'resources', 'app.asar')); },
+        run: () => { calls.push('install'); fs.copyFileSync(asarOf(next), asarOf(dir)); },
       }),
       launch: o => { calls.push(['launch', o.noUpdate]); return 0; },
       log: () => {},
@@ -127,8 +130,8 @@ test('update-session (Windows): verified installer is run, then Session is relau
     assert.ok(!fs.existsSync(installer));
   } finally {
     delete process.env.SESSION_TOR_NOTICE;
-    fs.rmSync(dir, { recursive: true, force: true });
-    fs.rmSync(next, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    fs.rmSync(next, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 
@@ -151,7 +154,7 @@ test('update-session (Windows): bad signature means no install, Session relaunch
     assert.match(n.error, /someone else/);
   } finally {
     delete process.env.SESSION_TOR_NOTICE;
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 
@@ -166,7 +169,7 @@ test('update-session: dispatches to the macOS and Linux installers and backs up 
     const installer = path.join(dir, 'pkg');
     fs.writeFileSync(installer, 'x');
     const seen = [];
-    const swap = () => fs.copyFileSync(path.join(next, 'resources', 'app.asar'), path.join(dir, 'resources', 'app.asar'));
+    const swap = () => fs.copyFileSync(asarOf(next), asarOf(dir));
     try {
       await updateSession({ sessionDir: dir, installer, sessionVersion: '1.19.1', kind, backupFrom: userData }, {
         platform,
@@ -184,7 +187,7 @@ test('update-session: dispatches to the macOS and Linux installers and backs up 
       assert.strictEqual(fs.readFileSync(path.join(userData, backup, 'config.json'), 'utf8'), '{"key":"k"}');
     } finally {
       delete process.env.SESSION_TOR_NOTICE;
-      for (const d of [dir, next, userData]) fs.rmSync(d, { recursive: true, force: true });
+      for (const d of [dir, next, userData]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   }
 });
@@ -205,7 +208,7 @@ test('installMac: verified app replaces the bundle; rejected app leaves it untou
     assert.strictEqual(fs.readFileSync(path.join(appDir, 'v'), 'utf8'), 'new');
     assert.deepStrictEqual(fs.readdirSync(root), ['Session.app']);
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 

@@ -21,7 +21,7 @@ const log = () => {};
 const stateFile = () => path.join(stateDir(), 'update-state.json');
 const reset = () => fs.rmSync(stateFile(), { force: true });
 
-test.after(() => fs.rmSync(home, { recursive: true, force: true }));
+test.after(() => fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
 
 function fakeTx() {
   const tx = { committed: false, rolledBack: false };

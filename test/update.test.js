@@ -82,7 +82,7 @@ async function runE2E() {
   fs.writeFileSync(path.join(root, 'src', 'old.js'), 'old');
   applyFiles(ok.files, root).commit();
   results.applied = fs.readFileSync(path.join(root, 'src', 'new.js'), 'utf8') === 'new module' && !fs.existsSync(path.join(root, 'src', 'old.js'));
-  fs.rmSync(root, { recursive: true, force: true });
+  fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 
   results.current = (await checkForUpdate({ proxy, url: `${base}/update.json`, current: '9.0.0', publicKey: publicB64 })).status;
 
@@ -196,7 +196,7 @@ test('applyFiles replaces managed files, removes stale ones, keeps the rest', ()
     assert.strictEqual(r('test/t.js'), 'test');
     assert.deepStrictEqual(fs.readdirSync(root).filter(n => n.startsWith('.update')), []);
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 
@@ -210,7 +210,7 @@ test('applyFiles rolls back when writing fails', () => {
     assert.strictEqual(fs.readFileSync(path.join(root, 'src', 'a.js'), 'utf8'), 'old a');
     assert.strictEqual(fs.readFileSync(path.join(root, 'src', 'stale.js'), 'utf8'), 'stale');
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 
@@ -248,7 +248,7 @@ test('applyFiles transaction: rollback restores the previous version', () => {
     assert.ok(!fs.existsSync(path.join(root, 'src', 'new.js')));
     assert.deepStrictEqual(fs.readdirSync(root).filter(n => n.startsWith('.update')), []);
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 

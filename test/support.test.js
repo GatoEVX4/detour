@@ -16,7 +16,7 @@ const { stateDir } = require('../src/paths');
 const { mainInjection } = require('../src/patcher');
 const realHook = require('../src/tor-hook');
 
-test.after(() => fs.rmSync(home, { recursive: true, force: true }));
+test.after(() => fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
 
 test('list falls back to the bundled copy, then prefers the cache', async () => {
   const bundled = await resolveList({ proxy: null });
