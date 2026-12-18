@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const asar = require('@electron/asar');
+const asar = () => import('@electron/asar');
 const { Archive } = require('../src/asar');
 const patcher = require('../src/patcher');
 
@@ -27,7 +27,7 @@ async function fakeInstall(extra = {}, mutate = {}) {
   const resources = path.join(dir, 'resources');
   fs.mkdirSync(resources);
   const file = path.join(resources, 'app.asar');
-  await asar.createPackageWithOptions(src, file, {});
+  await (await asar()).createPackageWithOptions(src, file, {});
   return { dir, resources, asar: file, backup: file + '.orig', exe: path.join(dir, 'none'), fuseBinary: null };
 }
 

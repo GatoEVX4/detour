@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const asar = require('@electron/asar');
+const asar = () => import('@electron/asar');
 const { Archive, writePatched, unpackedSet } = require('../src/asar');
 
 async function makeArchive(dir) {
@@ -18,7 +18,7 @@ async function makeArchive(dir) {
   fs.writeFileSync(path.join(src, 'native', 'thing.node'), Buffer.from([1, 2, 3, 4]));
   fs.writeFileSync(path.join(src, 'big.bin'), Buffer.alloc(5 * 1024 * 1024, 7));
   const file = path.join(dir, 'app.asar');
-  await asar.createPackageWithOptions(src, file, { unpack: '*.node' });
+  await (await asar()).createPackageWithOptions(src, file, { unpack: '*.node' });
   return file;
 }
 
@@ -44,9 +44,9 @@ test('writePatched replaces/adds files and keeps everything else', async () => {
     assert.deepStrictEqual(unpackedSet(after.header), ['native/thing.node']);
     assert.deepStrictEqual([...after.read('native/thing.node')], [1, 2, 3, 4]);
 
-    assert.strictEqual(asar.extractFile(out, 'preload.js').toString(), 'patched();\n');
-    assert.strictEqual(asar.extractFile(out, path.join('new', 'dir', 'hook.js')).toString(), 'hook();\n');
-    assert.strictEqual(asar.extractFile(out, 'package.json').toString(), '{"version":"9.9.9"}');
+    assert.strictEqual((await asar()).extractFile(out, 'preload.js').toString(), 'patched();\n');
+    assert.strictEqual((await asar()).extractFile(out, path.join('new', 'dir', 'hook.js')).toString(), 'hook();\n');
+    assert.strictEqual((await asar()).extractFile(out, 'package.json').toString(), '{"version":"9.9.9"}');
     assert.strictEqual(after.entry('preload.js').integrity.algorithm, 'SHA256');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

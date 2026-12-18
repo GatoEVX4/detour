@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const asar = require('@electron/asar');
+const asar = () => import('@electron/asar');
 const { checkSessionUpdate, downloadInstaller, parseLatestYml, pickInstaller, resolveInstaller, checkDowngrade, schemaSteps } = require('../src/tor-hook');
 const { updateSession, installWindows, installMac, installLinuxAsRoot } = require('../src/session-update');
 
@@ -99,7 +99,7 @@ async function fakeSession(ver) {
   fs.mkdirSync(src);
   fs.writeFileSync(path.join(src, 'package.json'), JSON.stringify({ version: ver }));
   fs.mkdirSync(path.join(dir, 'resources'));
-  await asar.createPackageWithOptions(src, path.join(dir, 'resources', 'app.asar'), {});
+  await (await asar()).createPackageWithOptions(src, path.join(dir, 'resources', 'app.asar'), {});
   return dir;
 }
 
