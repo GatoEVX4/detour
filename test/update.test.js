@@ -33,6 +33,7 @@ const e2eListen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(s.addre
 
 async function runE2E() {
   const socks = net.createServer(c => {
+    c.on('error', () => {});
     c.once('data', () => {
       c.write(Buffer.from([5, 0]));
       c.once('data', r => {
@@ -255,4 +256,57 @@ test('applyFiles transaction: rollback restores the previous version', () => {
 test('no update check while the repository owner is not configured', async () => {
   const r = await checkForUpdate({ proxy: { host: '127.0.0.1', port: 9050 }, url: 'https://raw.githubusercontent.com/OWNER/detour/main/update.json' });
   assert.strictEqual(r.status, 'disabled');
+});
+
+const PGP_FIXTURE = {
+  publicKey: 'MCowBQYDK2VwAyEAheMsC0XPbEhfbIG1S1g64iEwifAbO+3otrWruiKuMew=',
+  version: '2.0.0',
+  sha256: 'ab'.repeat(32),
+  signatures: {
+    SHA256: 'iJEEABYIADkWIQQ4wG2unNSSQB/dAqySctxLGqvZ5AUCaybcXhsUgAAAAAAEAA5tYW51MiwyLjUrMS4xMiwyLDEACgkQknLcSxqr2eQ0vAEAh9DyUaRu9f3r/AavM9X4kzGaF5teASxhj+R/QjUvW0QBALIHwILhsvnrdvHM31eDmqn+jtMvKUgCovQdA4x5DRgM',
+    SHA512: 'iJEEABYKADkWIQQ4wG2unNSSQB/dAqySctxLGqvZ5AUCaybcXhsUgAAAAAAEAA5tYW51MiwyLjUrMS4xMiwyLDEACgkQknLcSxqr2eTRAgEArV5SdQ3KGppx34Vq4kumQf7AHKYH1+5HRhJ5egY3bJUBAII2LGiQBUa1X3lQceUvUgRvqWwca1X6PZMtQ3DyfFYA',
+  },
+};
+
+test('updates signed with GPG (OpenPGP detached signatures made by a real gpg) are verified', () => {
+  const { publicKey, version, sha256, signatures } = PGP_FIXTURE;
+  const manifest = signature => ({ version, url: 'https://example.com/x.tgz', sha256, signature });
+  for (const signature of Object.values(signatures)) verifyManifest(manifest(signature), publicKey);
+
+  const good = signatures.SHA512;
+  assert.throws(() => verifyManifest({ ...manifest(good), version: '2.0.1' }, publicKey), /invalid signature/);
+  assert.throws(() => verifyManifest({ ...manifest(good), sha256: 'cd'.repeat(32) }, publicKey), /invalid signature/);
+  const other = crypto.generateKeyPairSync('ed25519').publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
+  assert.throws(() => verifyManifest(manifest(good), other), /invalid signature/);
+
+  const raw = Buffer.from(good, 'base64');
+  const hashedLen = raw.readUInt16BE(2 + 4);
+  const unhashedStart = 2 + 6 + hashedLen + 2;
+  const unhashedEnd = unhashedStart + raw.readUInt16BE(unhashedStart - 2);
+  for (let i = 0; i < raw.length; i++) {
+    if (i >= unhashedStart && i < unhashedEnd) continue;
+    const bad = Buffer.from(raw);
+    bad[i] ^= 0x01;
+    assert.throws(() => verifyManifest(manifest(bad.toString('base64')), publicKey), /invalid signature/, `flipping byte ${i} must invalidate it`);
+  }
+  for (const junk of ['', 'AAAA', raw.subarray(0, 40).toString('base64'), Buffer.concat([raw, raw]).toString('base64')]) {
+    assert.throws(() => verifyManifest(manifest(junk), publicKey), /invalid signature/);
+  }
+});
+
+test('release script: builds a manifest the updater accepts, and refuses a signature from the wrong key', () => {
+  const { buildManifest } = require('../scripts/release');
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  const pub = publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
+  const tgz = e2eTgz({ 'package/package.json': '{"version":"2.0.0"}', 'package/bin/detour.js': '// cli' });
+  const url = 'https://example.com/detour-2.0.0.tgz';
+  const sign = message => crypto.sign(null, message, privateKey);
+
+  const manifest = buildManifest({ tgz, version: '2.0.0', url, sign, publicKey: pub });
+  assert.deepStrictEqual(Object.keys(manifest), ['version', 'url', 'sha256', 'signature']);
+  assert.strictEqual(manifest.sha256, crypto.createHash('sha256').update(tgz).digest('hex'));
+  verifyManifest(manifest, pub);
+
+  assert.throws(() => buildManifest({ tgz, version: '2.0.0', url, sign }), /does not match the release public key/);
+  assert.throws(() => buildManifest({ tgz, version: '2.0.1', url, sign, publicKey: pub }), /expected 2\.0\.1/);
 });

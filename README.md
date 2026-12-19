@@ -130,7 +130,21 @@ npm test
 
 There are no runtime dependencies. The tests run a local SOCKS5 proxy and TLS server, so they need neither Tor nor Session.
 
+### Releasing
+
+Bump `version` in `package.json`, then:
+
+```sh
+node scripts/release.js
+```
+
+This packs the current tree into `dist/`, signs it with the release GPG key (GPG asks for the passphrase), checks the signature against the public key in `src/update.js`, and rewrites `update.json`. Attach the package to a GitHub release named `v<version>`, then commit and push `update.json`: installed copies update once they see it.
+
+To verify a new Session version, run `detour install` against it (the compatibility check runs first), test it, and add it to `supported-versions.json`.
+
 ## Security
+
+Updates are signed with the Detour release key, an Ed25519 GPG key with fingerprint `73C2 30FA 5E45 F859 CE1B  C324 6EC4 7229 01B9 B312`. Its public half is built into `src/update.js`, and an update signed by any other key is refused.
 
 Please report vulnerabilities privately through the repository's **Security** tab ("Report a vulnerability"), not in a public issue.
 

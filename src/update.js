@@ -8,21 +8,76 @@ const { httpsGet } = require('./http');
 const { compareVersions } = require('./tor-hook');
 const pkg = require('../package.json');
 
-const RELEASE_PUBLIC_KEY = 'MCowBQYDK2VwAyEA7usVixohbWChZudMry0AVigVYYbG6tPUWuEk4IT3UhU=';
+const RELEASE_PUBLIC_KEY = 'MCowBQYDK2VwAyEAtmluCeJaGxeEpvNUqnJLL9btZzkBz0kDlkwq2zSTveQ=';
+const RELEASE_GPG_KEY = '73C230FA5E45F859CE1BC3246EC4722901B9B312';
 const ROOT = path.resolve(__dirname, '..');
 const MANAGED_DIRS = ['bin', 'src'];
 
 
 const signedMessage = (version, sha256) => Buffer.from(`detour\n${version}\n${sha256}`, 'utf8');
 
+const PGP_HASH = { 8: 'sha256', 9: 'sha384', 10: 'sha512' };
+const PGP_EDDSA = 22;
+
+function parsePgpSignature(buf) {
+  let off = 0;
+  const first = buf[off++];
+  if (!(first & 0x80)) throw new Error('not an OpenPGP packet');
+  let tag;
+  let len;
+  if (first & 0x40) {
+    tag = first & 0x3f;
+    const l = buf[off++];
+    if (l < 192) len = l;
+    else if (l < 224) len = ((l - 192) << 8) + buf[off++] + 192;
+    else if (l === 255) { len = buf.readUInt32BE(off); off += 4; } else throw new Error('unsupported OpenPGP packet length');
+  } else {
+    tag = (first >> 2) & 0x0f;
+    const kind = first & 3;
+    if (kind === 0) len = buf[off++];
+    else if (kind === 1) { len = buf.readUInt16BE(off); off += 2; } else if (kind === 2) { len = buf.readUInt32BE(off); off += 4; } else throw new Error('unsupported OpenPGP packet length');
+  }
+  const body = buf.subarray(off, off + len);
+  if (tag !== 2 || body.length !== len || off + len !== buf.length) throw new Error('not a single OpenPGP signature');
+  if (body[0] !== 4 || body[1] !== 0x00 || body[2] !== PGP_EDDSA || !PGP_HASH[body[3]]) throw new Error('unsupported OpenPGP signature');
+  const hashedEnd = 6 + body.readUInt16BE(4);
+  let p = hashedEnd + 2 + body.readUInt16BE(hashedEnd);
+  const left16 = body.subarray(p, p + 2);
+  p += 2;
+  const mpi = () => {
+    const size = (body.readUInt16BE(p) + 7) >> 3;
+    const value = body.subarray(p + 2, p + 2 + size);
+    p += 2 + size;
+    if (size > 32 || value.length !== size) throw new Error('malformed OpenPGP signature');
+    return Buffer.concat([Buffer.alloc(32 - size), value]);
+  };
+  const signature = Buffer.concat([mpi(), mpi()]);
+  if (p !== body.length) throw new Error('malformed OpenPGP signature');
+  return { hash: PGP_HASH[body[3]], hashed: body.subarray(0, hashedEnd), left16, signature };
+}
+
+function verifyPgpSignature(message, packet, key) {
+  const sig = parsePgpSignature(packet);
+  const trailer = Buffer.alloc(6);
+  trailer[0] = 4;
+  trailer[1] = 0xff;
+  trailer.writeUInt32BE(sig.hashed.length, 2);
+  const digest = crypto.createHash(sig.hash).update(message).update(sig.hashed).update(trailer).digest();
+  return digest.subarray(0, 2).equals(sig.left16) && crypto.verify(null, digest, key, sig.signature);
+}
+
 function verifyManifest(m, publicKey = RELEASE_PUBLIC_KEY) {
   if (!m || typeof m.version !== 'string' || typeof m.url !== 'string' || !/^[0-9a-f]{64}$/.test(m.sha256 || '') || typeof m.signature !== 'string') {
     throw new Error('invalid update manifest');
   }
   const key = crypto.createPublicKey({ key: Buffer.from(publicKey, 'base64'), format: 'der', type: 'spki' });
-  if (!crypto.verify(null, signedMessage(m.version, m.sha256), key, Buffer.from(m.signature, 'base64'))) {
-    throw new Error('invalid signature');
-  }
+  const message = signedMessage(m.version, m.sha256);
+  const signature = Buffer.from(m.signature, 'base64');
+  let ok = false;
+  try {
+    ok = signature.length === 64 ? crypto.verify(null, message, key, signature) : verifyPgpSignature(message, signature, key);
+  } catch (_) { }
+  if (!ok) throw new Error('invalid signature');
 }
 
 function untar(tgz) {
@@ -142,4 +197,4 @@ async function checkForUpdate({ proxy, url = process.env.SESSION_TOR_UPDATE_URL 
   }
 }
 
-module.exports = { checkForUpdate, applyFiles, packageFiles, untar, verifyManifest, compareVersions, signedMessage, RELEASE_PUBLIC_KEY };
+module.exports = { checkForUpdate, applyFiles, packageFiles, untar, verifyManifest, compareVersions, signedMessage, RELEASE_PUBLIC_KEY, RELEASE_GPG_KEY };

@@ -15,6 +15,7 @@ const key = fs.readFileSync(path.join(fixtures, 'localhost.key'));
 function fakeSocks() {
   const seen = [];
   const server = net.createServer(c => {
+    c.on('error', () => {});
     c.once('data', () => {
       c.write(Buffer.from([5, 0]));
       c.once('data', r => {
@@ -28,7 +29,10 @@ function fakeSocks() {
           c.pipe(up);
           up.pipe(c);
         });
-        up.on('error', () => c.end(Buffer.from([5, 5, 0, 1, 0, 0, 0, 0, 0, 0])));
+        up.on('error', () => {
+          if (c.writableEnded || c.destroyed) c.destroy();
+          else c.end(Buffer.from([5, 5, 0, 1, 0, 0, 0, 0, 0, 0]));
+        });
       });
     });
   });
